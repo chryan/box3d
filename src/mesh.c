@@ -414,9 +414,9 @@ static int32_t b3SpatialHash_FindDuplicate( b3SpatialHash* h, int32_t currentInd
 	float tolerance = h->tolerance;
 
 	// Get the grid coordinates for the current vertex
-	int32_t baseX = (int32_t)( floorf( vertex.x / cellSize ) );
-	int32_t baseY = (int32_t)( floorf( vertex.y / cellSize ) );
-	int32_t baseZ = (int32_t)( floorf( vertex.z / cellSize ) );
+	int32_t baseX = (int32_t)( b3Floor( vertex.x / cellSize ) );
+	int32_t baseY = (int32_t)( b3Floor( vertex.y / cellSize ) );
+	int32_t baseZ = (int32_t)( b3Floor( vertex.z / cellSize ) );
 
 	// Check the current cell and all 26 neighboring cells (3x3x3 - 1)
 	for ( int dx = -1; dx <= 1; ++dx )

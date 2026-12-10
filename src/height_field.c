@@ -894,10 +894,10 @@ b3CastOutput b3ShapeCastHeightField( const b3HeightFieldData* heightField, const
 	clampedEnd = b3Add( clampedStart, clampedDelta );
 
 	// Row and column range for the shape cast
-	int columnStart = (int)floorf( clampedStart.x / scale.x );
-	int columnEnd = (int)floorf( clampedEnd.x / scale.x );
-	int rowStart = (int)floorf( clampedStart.z / scale.z );
-	int rowEnd = (int)floorf( clampedEnd.z / scale.z );
+	int columnStart = (int)b3Floor( clampedStart.x / scale.x );
+	int columnEnd = (int)b3Floor( clampedEnd.x / scale.x );
+	int rowStart = (int)b3Floor( clampedStart.z / scale.z );
+	int rowEnd = (int)b3Floor( clampedEnd.z / scale.z );
 
 	b3Vec3 absClampedDelta = b3Abs( clampedDelta );
 
@@ -968,8 +968,8 @@ b3CastOutput b3ShapeCastHeightField( const b3HeightFieldData* heightField, const
 	int boxColumnHead = columnStart;
 	int boxRowHead = rowStart;
 
-	int boxColumnTail = (int)floorf( ( clampedStart.x - 2.0f * signX * shapeExtents.x ) / scale.x );
-	int boxRowTail = (int)floorf( ( clampedStart.z - 2.0f * signZ * shapeExtents.z ) / scale.z );
+	int boxColumnTail = (int)b3Floor( ( clampedStart.x - 2.0f * signX * shapeExtents.x ) / scale.x );
+	int boxRowTail = (int)b3Floor( ( clampedStart.z - 2.0f * signZ * shapeExtents.z ) / scale.z );
 
 	float bestFraction = input->maxFraction;
 
@@ -1220,7 +1220,7 @@ b3CastOutput b3ShapeCastHeightField( const b3HeightFieldData* heightField, const
 			{
 				// Rasterize shape row
 				float rowIntercept = clampedStart.z + nextFractionX * clampedDelta.z;
-				boxRowTail = (int)floorf( ( rowIntercept - 2.0f * signZ * shapeExtents.z ) / scale.z );
+				boxRowTail = (int)b3Floor( ( rowIntercept - 2.0f * signZ * shapeExtents.z ) / scale.z );
 			}
 
 			nextFractionX += deltaAlphaX;
@@ -1248,7 +1248,7 @@ b3CastOutput b3ShapeCastHeightField( const b3HeightFieldData* heightField, const
 			{
 				// Rasterize shape column
 				float columnIntercept = clampedStart.x + nextFractionZ * clampedDelta.x;
-				boxColumnTail = (int)floorf( ( columnIntercept - 2.0f * signX * shapeExtents.x ) / scale.x );
+				boxColumnTail = (int)b3Floor( ( columnIntercept - 2.0f * signX * shapeExtents.x ) / scale.x );
 			}
 
 			nextFractionZ += deltaAlphaZ;
@@ -1265,10 +1265,10 @@ bool b3OverlapHeightField( const b3HeightFieldData* shape, b3Transform shapeTran
 	b3AABB aabb = b3ComputeProxyAABB( &localProxy );
 
 	b3Vec3 scale = shape->scale;
-	int minRow = (int)floorf( aabb.lowerBound.z / scale.z );
-	int maxRow = (int)floorf( aabb.upperBound.z / scale.z );
-	int minCol = (int)floorf( aabb.lowerBound.x / scale.x );
-	int maxCol = (int)floorf( aabb.upperBound.x / scale.x );
+	int minRow = (int)b3Floor( aabb.lowerBound.z / scale.z );
+	int maxRow = (int)b3Floor( aabb.upperBound.z / scale.z );
+	int minCol = (int)b3Floor( aabb.lowerBound.x / scale.x );
+	int maxCol = (int)b3Floor( aabb.upperBound.x / scale.x );
 
 	b3V32 boundsMin = b3LoadV( &aabb.lowerBound.x );
 	b3V32 boundsMax = b3LoadV( &aabb.upperBound.x );
@@ -1364,10 +1364,10 @@ void b3QueryHeightField( const b3HeightFieldData* heightField, b3AABB bounds, b3
 {
 	b3Vec3 scale = heightField->scale;
 
-	int minRow = (int)floorf( bounds.lowerBound.z / scale.z );
-	int maxRow = (int)floorf( bounds.upperBound.z / scale.z );
-	int minCol = (int)floorf( bounds.lowerBound.x / scale.x );
-	int maxCol = (int)floorf( bounds.upperBound.x / scale.x );
+	int minRow = (int)b3Floor( bounds.lowerBound.z / scale.z );
+	int maxRow = (int)b3Floor( bounds.upperBound.z / scale.z );
+	int minCol = (int)b3Floor( bounds.lowerBound.x / scale.x );
+	int maxCol = (int)b3Floor( bounds.upperBound.x / scale.x );
 
 	// Outer loop on rows and inner loop on columns so that triangle indices
 	// increase monotonically.
@@ -1451,10 +1451,10 @@ int b3CollideMoverAndHeightField( b3PlaneResult* planes, int capacity, const b3H
 	float localMaxZ = b3GetZV( boundsMax );
 
 	b3Vec3 scale = shape->scale;
-	int minRow = (int)floorf( localMinZ / scale.z );
-	int maxRow = (int)floorf( localMaxZ / scale.z );
-	int minCol = (int)floorf( localMinX / scale.x );
-	int maxCol = (int)floorf( localMaxX / scale.x );
+	int minRow = (int)b3Floor( localMinZ / scale.z );
+	int maxRow = (int)b3Floor( localMaxZ / scale.z );
+	int minCol = (int)b3Floor( localMinX / scale.x );
+	int maxCol = (int)b3Floor( localMaxX / scale.x );
 
 	bool clockWise = shape->clockwise;
 

@@ -7,7 +7,9 @@
 #include "test_macros.h"
 
 #include <float.h>
+#include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 // 0.0023 degrees
 #define ATAN_TOL 0.00004f
@@ -350,6 +352,57 @@ int MathTest( void )
 			ENSURE( b3GetZV( v ) == src[2] );
 		}
 	}
+
+	return 0;
+}
+
+static bool SameFloat( float a, float b )
+{
+	if ( isnan( a ) || isnan( b ) )
+	{
+		return isnan( a ) && isnan( b );
+	}
+
+	uint32_t aBits, bBits;
+	memcpy( &aBits, &a, sizeof( aBits ) );
+	memcpy( &bBits, &b, sizeof( bBits ) );
+	return aBits == bBits;
+}
+
+// b3Floor and b3Remainder match the C math library bit for bit, signed zeros included
+int ExactRoundingTest( void )
+{
+	const float divisors[] = { 2.0f * B3_PI, -2.0f * B3_PI, 1.0f, 0.5f, 3.0f, 1.0e-3f };
+	const float largeDivisors[] = { 7.5e8f, FLT_MIN, 1.0e-40f, FLT_MAX, INFINITY };
+	const int divisorCount = sizeof( divisors ) / sizeof( divisors[0] );
+	const int largeDivisorCount = sizeof( largeDivisors ) / sizeof( largeDivisors[0] );
+
+	for ( uint64_t i = 0; i <= 0xffffffffu; i += 251 )
+	{
+		uint32_t bits = (uint32_t)i;
+		float x;
+		memcpy( &x, &bits, sizeof( x ) );
+
+		ENSURE( SameFloat( b3Floor( x ), floorf( x ) ) );
+
+		float y = ( i / 251 ) % 4 == 0 ? largeDivisors[i % largeDivisorCount] : divisors[i % divisorCount];
+		ENSURE( SameFloat( b3Remainder( x, y ), remainderf( x, y ) ) );
+	}
+
+	const float cases[] = { 0.0f,		-0.0f,		 0.5f,		 -0.5f,	   1.0f,	  -1.0f,	1.5f,	   -1.5f,
+							8388607.5f, -8388607.5f, 8388608.0f, 1.0e-40f, -1.0e-40f, INFINITY, -INFINITY, NAN };
+	const int caseCount = sizeof( cases ) / sizeof( cases[0] );
+	for ( int i = 0; i < caseCount; ++i )
+	{
+		ENSURE( SameFloat( b3Floor( cases[i] ), floorf( cases[i] ) ) );
+		for ( int j = 0; j < caseCount; ++j )
+		{
+			ENSURE( SameFloat( b3Remainder( cases[i], cases[j] ), remainderf( cases[i], cases[j] ) ) );
+		}
+	}
+
+	ENSURE( b3Remainder( 3.0f * B3_PI, 2.0f * B3_PI ) <= B3_PI );
+	ENSURE( b3UnwindAngle( 0.0f ) == 0.0f );
 
 	return 0;
 }

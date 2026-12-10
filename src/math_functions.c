@@ -166,6 +166,162 @@ bool b3IsValidWorldTransform( b3WorldTransform t )
 	return b3IsValidPosition( t.p ) && b3IsValidQuat( t.q );
 }
 
+// b3Floor and b3Remainder are adapted from musl's floorf and remquof (MIT licensed,
+// Copyright © 2005-2020 Rich Felker, et al.). The C math library's versions are exact too,
+// but calling them would make Box3D depend on the platform's libm.
+
+static uint32_t b3FloatBits( float x )
+{
+	uint32_t bits;
+	memcpy( &bits, &x, sizeof( bits ) );
+	return bits;
+}
+
+static float b3BitsFloat( uint32_t bits )
+{
+	float x;
+	memcpy( &x, &bits, sizeof( x ) );
+	return x;
+}
+
+float b3Floor( float x )
+{
+	uint32_t bits = b3FloatBits( x );
+	int e = (int)( bits >> 23 & 0xff ) - 0x7f;
+	if ( e >= 23 )
+	{
+		return x;
+	}
+
+	if ( e >= 0 )
+	{
+		uint32_t m = 0x007fffffu >> e;
+		if ( ( bits & m ) == 0 )
+		{
+			return x;
+		}
+
+		if ( bits >> 31 )
+		{
+			bits += m;
+		}
+
+		bits &= ~m;
+		return b3BitsFloat( bits );
+	}
+
+	if ( bits >> 31 == 0 )
+	{
+		return 0.0f;
+	}
+
+	if ( bits << 1 )
+	{
+		return -1.0f;
+	}
+
+	return x;
+}
+
+// Sets the implicit leading bit, or shifts a subnormal's mantissa up and lowers its exponent.
+static uint32_t b3NormalizeMantissa( uint32_t bits, int* exponent )
+{
+	if ( *exponent == 0 )
+	{
+		for ( uint32_t i = bits << 9; i >> 31 == 0; i <<= 1 )
+		{
+			*exponent -= 1;
+		}
+
+		return bits << ( -*exponent + 1 );
+	}
+
+	return ( bits & ( ~0u >> 9 ) ) | ( 1u << 23 );
+}
+
+static uint32_t b3ScaleMantissa( uint32_t mantissa, int exponent )
+{
+	if ( exponent > 0 )
+	{
+		return ( mantissa - ( 1u << 23 ) ) | ( (uint32_t)exponent << 23 );
+	}
+
+	return mantissa >> ( -exponent + 1 );
+}
+
+float b3Remainder( float x, float y )
+{
+	const int maxShift = 63 - 24;
+
+	uint32_t xBits = b3FloatBits( x );
+	uint32_t yBits = b3FloatBits( y );
+	int ex = (int)( xBits >> 23 & 0xff );
+	int ey = (int)( yBits >> 23 & 0xff );
+	bool sx = ( xBits >> 31 ) != 0;
+	bool sy = ( yBits >> 31 ) != 0;
+
+	if ( yBits << 1 == 0 || y != y || ex == 0xff )
+	{
+		return ( x * y ) / ( x * y );
+	}
+
+	if ( xBits << 1 == 0 )
+	{
+		return x;
+	}
+
+	uint32_t xm = b3NormalizeMantissa( xBits, &ex );
+	uint32_t ym = b3NormalizeMantissa( yBits, &ey );
+
+	uint32_t q = 0;
+	if ( ex < ey )
+	{
+		if ( ex + 1 != ey )
+		{
+			return x;
+		}
+	}
+	else
+	{
+		uint64_t rest = xm;
+		q = (uint32_t)( rest / ym );
+		rest %= ym;
+		for ( int shift = ex - ey; shift > 0; shift -= maxShift )
+		{
+			rest <<= shift < maxShift ? shift : maxShift;
+			q = (uint32_t)( rest / ym );
+			rest %= ym;
+		}
+
+		xm = (uint32_t)rest;
+		ex = ey;
+		if ( xm == 0 )
+		{
+			ex = -30;
+		}
+		else
+		{
+			for ( ; xm >> 23 == 0; xm <<= 1 )
+			{
+				ex -= 1;
+			}
+		}
+	}
+
+	x = b3BitsFloat( b3ScaleMantissa( xm, ex ) );
+	if ( sy )
+	{
+		y = -y;
+	}
+
+	if ( ex == ey || ( ex + 1 == ey && ( 2.0f * x > y || ( 2.0f * x == y && q % 2 ) ) ) )
+	{
+		x -= y;
+	}
+
+	return sx ? -x : x;
+}
+
 // Approximate cosine and sine for determinism. In my testing cosf and sinf produced
 // the same results on x64 and ARM using MSVC, GCC, and Clang. However, I don't trust
 // this result.

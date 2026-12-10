@@ -7,7 +7,7 @@
 
 #include <float.h>
 
-// for sqrtf and remainderf
+// for sqrtf
 #include <math.h>
 #include <stdbool.h>
 
@@ -250,11 +250,18 @@ B3_INLINE float b3Cos( float radians )
 	return cs.cosine;
 }
 
+/// The largest integer not greater than x, like floorf. Exact, and implemented with integer
+/// operations so it never calls the C math library.
+B3_API float b3Floor( float x );
+
+/// The IEEE remainder of x / y (x minus the nearest multiple of y, ties to even), like remainderf.
+/// Exact, and implemented with integer operations so it never calls the C math library.
+B3_API float b3Remainder( float x, float y );
+
 /// Convert any angle into the range [-pi, pi].
 B3_INLINE float b3UnwindAngle( float radians )
 {
-	// Assuming this is deterministic
-	return remainderf( radians, 2.0f * B3_PI );
+	return b3Remainder( radians, 2.0f * B3_PI );
 }
 
 /// Vector addition.
