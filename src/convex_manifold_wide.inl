@@ -758,7 +758,7 @@ b3AxisQuery B3_WIDE( b3ComputeSeparatingAxis )( const b3HullData* hullA, const b
 			}
 
 			// t = -CBA / (DBA - CBA)
-			b3FloatW t = b3DivW( b3NegW( CBA ), b3SubW( DBA, CBA ) );
+			b3FloatW t = b3DivW( b3NegW( CBA ), b3BlendW( b3SplatW( 1.0f ), b3SubW( DBA, CBA ), mask ) );
 
 			// normal = lerp(t, C, D) = C + (D-C)*t
 			b3Vec3W n = b3MulAddSVW( C, t, b3SubVW( D, C ) );

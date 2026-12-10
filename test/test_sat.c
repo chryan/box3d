@@ -9,6 +9,7 @@
 #include "box3d/constants.h"
 #include "box3d/math_functions.h"
 
+#include <fenv.h>
 #include <float.h>
 #include <math.h>
 
@@ -479,6 +480,32 @@ static int OffsetHullOracleTest( void )
 	return 0;
 }
 
+// A box landing nearly flat on a floor has nearly parallel edges, and lanes the Gauss map test
+// rejects divide 0 by 0. Their results are blended away, but the invalid operation flag must stay
+// clear: a host that checks it after each step to catch NaNs would report one that never reached a
+// result. The transform is the first contact of a box dropped onto a floor.
+static int ParallelEdgesRaiseNoInvalidTest( void )
+{
+	b3BoxHull floor = b3MakeBoxHull( 20.0f, 0.5f, 20.0f );
+	b3BoxHull box = b3MakeBoxHull( 0.5f, 0.5f, 0.5f );
+	b3Transform xfB = { { -0.0036676703f, 0.987254143f, 0.00613074284f }, { { -0.00246689981f, -6.71695318e-07f, -0.00161445537f }, 0.999995708f } };
+	int widths[] = { 4, 8 };
+
+	for ( int i = 0; i < ARRAY_COUNT( widths ); ++i )
+	{
+		for ( int early = 0; early < 2; ++early )
+		{
+			feclearexcept( FE_ALL_EXCEPT );
+			b3AxisQuery aq = b3ComputeSeparatingAxisAtWidth( &floor.base, &box.base, xfB, early == 1, widths[i] );
+			ENSURE( fetestexcept( FE_INVALID ) == 0 );
+			b3SeparatingAxis q = b3GetBestAxis( &aq );
+			ENSURE( q.separation < 0.0f );
+		}
+	}
+
+	return 0;
+}
+
 int SeparatingAxisTest( void )
 {
 	RUN_SUBTEST( FaceAxisASeparatedTest );
@@ -488,6 +515,7 @@ int SeparatingAxisTest( void )
 	RUN_SUBTEST( EdgePairSweepTest );
 	RUN_SUBTEST( SeparatingAxisOracleTest );
 	RUN_SUBTEST( OffsetHullOracleTest );
+	RUN_SUBTEST( ParallelEdgesRaiseNoInvalidTest );
 
 	return 0;
 }
