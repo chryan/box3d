@@ -37,6 +37,7 @@
 
 #define B3_SNAP_FLAG_VALIDATION 0x1u
 #define B3_SNAP_FLAG_DOUBLE_PRECISION 0x2u
+#define B3_SNAP_FLAG_USER_DATA 0x4u
 
 // Layout hash over all POD-copied structs + key constants.
 // Changing a struct size updates this, catching ABI drift early.
@@ -545,7 +546,7 @@ static void b3DesWorldConfig( b3SnapReader* r, b3World* world )
 // Serialize the POD scalars with pointers nulled, then the owned materials array, then geometry.
 // A single material lives inline in the struct image.
 // Hull/mesh/heightField/compound are interned into the recording registry; sphere/capsule inline.
-static void b3SerShapes( b3RecBuffer* buf, b3World* world, b3Recording* rec )
+static void b3SerShapes( b3RecBuffer* buf, b3World* world, const b3SnapshotWriter* writer )
 {
 	int count = world->shapes.count;
 	b3SnapW_I32( buf, count );
@@ -557,7 +558,10 @@ static void b3SerShapes( b3RecBuffer* buf, b3World* world, b3Recording* rec )
 
 		// Null out pointer fields before writing the raw struct
 		shape.materials = NULL;
-		shape.userData = NULL;
+		if ( writer->keepUserData == false || isLive == false )
+		{
+			shape.userData = NULL;
+		}
 		shape.userShape = NULL;
 		// Zero the geometry union so free-slot images have deterministic bytes
 		if ( !isLive )
@@ -601,14 +605,16 @@ static void b3SerShapes( b3RecBuffer* buf, b3World* world, b3Recording* rec )
 			case b3_hullShape:
 			{
 				b3SnapW_I32( buf, (int)b3_hullShape );
-				uint32_t gid = b3RecInternHull( rec, src->hull );
+				uint32_t gid =
+					writer->internGeometry( writer->context, b3_geometryHull, src->hull, src->hull->byteCount );
 				b3SnapW_U32( buf, gid );
 				break;
 			}
 			case b3_meshShape:
 			{
 				b3SnapW_I32( buf, (int)b3_meshShape );
-				uint32_t gid = b3RecInternMesh( rec, src->mesh.data );
+				uint32_t gid = writer->internGeometry( writer->context, b3_geometryMesh, src->mesh.data,
+													   src->mesh.data->byteCount );
 				b3SnapW_U32( buf, gid );
 				b3SnapW_Bytes( buf, &src->mesh.scale, sizeof( b3Vec3 ) );
 				break;
@@ -616,14 +622,16 @@ static void b3SerShapes( b3RecBuffer* buf, b3World* world, b3Recording* rec )
 			case b3_heightShape:
 			{
 				b3SnapW_I32( buf, (int)b3_heightShape );
-				uint32_t gid = b3RecInternHeightField( rec, src->heightField );
+				uint32_t gid = writer->internGeometry( writer->context, b3_geometryHeightField, src->heightField,
+													   src->heightField->byteCount );
 				b3SnapW_U32( buf, gid );
 				break;
 			}
 			case b3_compoundShape:
 			{
 				b3SnapW_I32( buf, (int)b3_compoundShape );
-				uint32_t gid = b3RecInternCompound( rec, src->compound );
+				uint32_t gid = writer->internGeometry( writer->context, b3_geometryCompound, src->compound,
+													   src->compound->byteCount );
 				b3SnapW_U32( buf, gid );
 				break;
 			}
@@ -637,7 +645,7 @@ static void b3SerShapes( b3RecBuffer* buf, b3World* world, b3Recording* rec )
 	}
 }
 
-static void b3DesShapes( b3SnapReader* r, b3World* world, b3RecReader* rdr )
+static void b3DesShapes( b3SnapReader* r, b3World* world, b3RecReader* rdr, bool keepUserData )
 {
 	int count = b3SnapR_I32( r );
 	if ( r->ok && b3SnapCheckCount( r, count, (int)sizeof( b3Shape ), (int)sizeof( b3Shape ) ) == false )
@@ -681,9 +689,12 @@ static void b3DesShapes( b3SnapReader* r, b3World* world, b3RecReader* rdr )
 	{
 		b3Shape* dst = world->shapes.data + i;
 		b3SnapR_Bytes( r, dst, sizeof( b3Shape ) );
-		// Pointer fields were written as NULL; set them cleanly
+		// Pointer fields were written as NULL, except user data when the image keeps it
 		dst->materials = NULL;
-		dst->userData = NULL;
+		if ( keepUserData == false )
+		{
+			dst->userData = NULL;
+		}
 		dst->userShape = NULL;
 		memset( &dst->capsule, 0, sizeof( dst->capsule ) );
 
@@ -1036,7 +1047,32 @@ static void b3FreeLiveSimElements( b3World* world )
 	}
 }
 
+static uint32_t b3InternIntoRecording( void* context, b3GeometryKind kind, const void* data, int byteCount )
+{
+	B3_UNUSED( byteCount );
+	b3Recording* rec = context;
+	switch ( kind )
+	{
+		case b3_geometryHull:
+			return b3RecInternHull( rec, data );
+		case b3_geometryMesh:
+			return b3RecInternMesh( rec, data );
+		case b3_geometryHeightField:
+			return b3RecInternHeightField( rec, data );
+		case b3_geometryCompound:
+			return b3RecInternCompound( rec, data );
+	}
+	B3_ASSERT( false );
+	return 0;
+}
+
 int b3SerializeWorld( b3World* world, b3RecBuffer* buf, b3Recording* rec )
+{
+	b3SnapshotWriter writer = { b3InternIntoRecording, rec, false };
+	return b3SerializeWorldWith( world, buf, &writer );
+}
+
+int b3SerializeWorldWith( b3World* world, b3RecBuffer* buf, const b3SnapshotWriter* writer )
 {
 	int startSize = buf->size;
 
@@ -1049,6 +1085,10 @@ int b3SerializeWorld( b3World* world, b3RecBuffer* buf, b3Recording* rec )
 #if defined( BOX3D_DOUBLE_PRECISION )
 	hdr.flags |= B3_SNAP_FLAG_DOUBLE_PRECISION;
 #endif
+	if ( writer->keepUserData )
+	{
+		hdr.flags |= B3_SNAP_FLAG_USER_DATA;
+	}
 	b3SnapW_Bytes( buf, &hdr, (int)sizeof( hdr ) );
 
 	// World scalars
@@ -1070,34 +1110,42 @@ int b3SerializeWorld( b3World* world, b3RecBuffer* buf, b3Recording* rec )
 		b3SerSolverSet( buf, b3GetSolverSet( world, i ) );
 	}
 
-	// Sparse body array (userData is host wiring, zero it on the copy)
+	// Sparse body array (userData is host wiring, zero it on the copy unless the writer keeps it)
 	{
 		int bodyCount = world->bodies.count;
 		b3SnapW_I32( buf, bodyCount );
 		for ( int i = 0; i < bodyCount; ++i )
 		{
 			b3Body elem = world->bodies.data[i];
-			elem.userData = NULL;
+			if ( writer->keepUserData == false || elem.id != i )
+			{
+				elem.userData = NULL;
+			}
+			// Move events are per step output and restore cleared, so the image doesn't keep them
+			elem.bodyMoveIndex = B3_NULL_INDEX;
 			b3SnapW_Bytes( buf, &elem, sizeof( b3Body ) );
 		}
 	}
 
 	// Shape sparse array with geometry interning
-	b3SerShapes( buf, world, rec );
+	b3SerShapes( buf, world, writer );
 
 	b3SerPodArray( buf, world->fatAABBs );
 
 	// Contact sparse array with manifold and mesh triangleCache
 	b3SerContacts( buf, world );
 
-	// Joint sparse array (userData scrubbed)
+	// Joint sparse array (userData scrubbed unless the writer keeps it)
 	{
 		int jointCount = world->joints.count;
 		b3SnapW_I32( buf, jointCount );
 		for ( int i = 0; i < jointCount; ++i )
 		{
 			b3Joint elem = world->joints.data[i];
-			elem.userData = NULL;
+			if ( writer->keepUserData == false || elem.jointId != i )
+			{
+				elem.userData = NULL;
+			}
 			b3SnapW_Bytes( buf, &elem, sizeof( b3Joint ) );
 		}
 	}
@@ -1184,6 +1232,7 @@ bool b3DeserializeIntoShell( const uint8_t* data, int size, b3World* world, b3Re
 		printf( "b3DeserializeIntoShell: layout hash mismatch\n" );
 		return false;
 	}
+	bool keepUserData = ( hdr.flags & B3_SNAP_FLAG_USER_DATA ) != 0;
 
 	b3SnapReader readerStorage;
 	b3SnapReader* r = &readerStorage;
@@ -1258,7 +1307,10 @@ bool b3DeserializeIntoShell( const uint8_t* data, int size, b3World* world, b3Re
 			for ( int i = 0; i < bodyCount; ++i )
 			{
 				b3SnapR_Bytes( r, world->bodies.data + i, sizeof( b3Body ) );
-				world->bodies.data[i].userData = NULL;
+				if ( keepUserData == false )
+				{
+					world->bodies.data[i].userData = NULL;
+				}
 				world->bodies.data[i].bodyMoveIndex = B3_NULL_INDEX;
 			}
 			b3Array_Clear( world->bodyMoveEvents );
@@ -1271,7 +1323,7 @@ bool b3DeserializeIntoShell( const uint8_t* data, int size, b3World* world, b3Re
 	}
 
 	// 5. Shape sparse array
-	b3DesShapes( r, world, rdr );
+	b3DesShapes( r, world, rdr, keepUserData );
 
 	if ( !r->ok )
 	{
@@ -1306,7 +1358,10 @@ bool b3DeserializeIntoShell( const uint8_t* data, int size, b3World* world, b3Re
 			for ( int i = 0; i < jointCount; ++i )
 			{
 				b3SnapR_Bytes( r, world->joints.data + i, sizeof( b3Joint ) );
-				world->joints.data[i].userData = NULL;
+				if ( keepUserData == false )
+				{
+					world->joints.data[i].userData = NULL;
+				}
 			}
 		}
 	}

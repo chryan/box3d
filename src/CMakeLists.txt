@@ -84,6 +84,7 @@ set(BOX3D_SOURCE_FILES
 	simd_wide.h
 	simd.c
 	simd.h
+	snapshot.c
 	solver_set.c
 	solver_set.h
 	solver.c

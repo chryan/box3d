@@ -307,6 +307,55 @@ B3_API void b3World_DumpShapeBounds( b3WorldId worldId, b3BodyType type );
 B3_API void b3World_EnableSpeculative( b3WorldId worldId, bool flag );
 
 /**
+ * @defgroup snapshot Snapshots
+ * @brief Save a world's simulation state and restore it exactly, for rollback and debug history.
+ * @{
+ */
+
+/// Opaque snapshot of a world's simulation state. Create with b3CreateSnapshot, destroy with
+/// b3DestroySnapshot. A snapshot can be saved into again, reusing its memory.
+///
+/// Shape geometry is kept by reference, not copied: a saved snapshot holds a reference to each
+/// hull in the world's hull database, and points at meshes, height fields and compounds, which the
+/// host must keep alive while any snapshot refers to them. Destroy a world's snapshots before
+/// destroying the world. User data on bodies, shapes and joints is saved and restored as is.
+typedef struct b3Snapshot b3Snapshot;
+
+/// Create an empty snapshot.
+B3_API b3Snapshot* b3CreateSnapshot( void );
+
+/// Destroy a snapshot, releasing its hull references.
+B3_API void b3DestroySnapshot( b3Snapshot* snapshot );
+
+/// Save the world's simulation state into the snapshot, replacing what it held. Not during a step.
+/// @return false if the world id is invalid or the world is stepping
+B3_API bool b3World_SaveSnapshot( b3WorldId worldId, b3Snapshot* snapshot );
+
+/// Restore the world from the snapshot, in place: the world keeps its id, and body, shape and joint
+/// ids are those of the saved world. Callbacks, the worker count and the task system are kept.
+/// Not during a step.
+/// @return false on an empty, corrupt or incompatible snapshot (build precision or struct layout)
+B3_API bool b3World_LoadSnapshot( b3WorldId worldId, const b3Snapshot* snapshot );
+
+/// @return the bytes the snapshot holds, not counting the geometry it refers to
+B3_API int b3Snapshot_GetByteCount( const b3Snapshot* snapshot );
+
+/// Write the snapshot as self-contained bytes, with copies of the geometry it refers to, so it can
+/// be stored or sent elsewhere and imported by a build with the same struct layout.
+/// @param buffer destination, or NULL to only measure
+/// @param capacity bytes available at buffer
+/// @return the size of the exported bytes; nothing is written if it exceeds capacity
+B3_API int b3Snapshot_Export( const b3Snapshot* snapshot, void* buffer, int capacity );
+
+/// Replace the snapshot's contents with exported bytes. The snapshot owns copies of the geometry,
+/// and a world loaded from it points at its meshes, height fields and compounds, so keep the
+/// snapshot alive while that world uses them.
+/// @return false on corrupt bytes, leaving the snapshot empty
+B3_API bool b3Snapshot_Import( b3Snapshot* snapshot, const void* data, int size );
+
+/** @} */
+
+/**
  * @defgroup recording Recording
  * @brief Record and replay world state for debugging.
  * @{
