@@ -1899,8 +1899,8 @@ static void b3IdentifyEdges( b3MeshData* mesh, b3Vec3* normals )
 	for ( int i = angleCount; i < paddedAngleCount; ++i )
 	{
 		angleYs[i] = 0.0f;
-		angleXs[i] = 0.0f;
-		angleLengthSqs[i] = 0.0f;
+		angleXs[i] = 1.0f;
+		angleLengthSqs[i] = 1.0f;
 	}
 
 	for ( int i = 0; i < angleCount; i += 4 )
@@ -2819,7 +2819,8 @@ bool b3OverlapMesh( const b3Mesh* shape, b3Transform shapeTransform, const b3Sha
 
 	// Scale may have reflection so min/max may become invalid when unscaled
 	b3V32 scale = b3LoadV( &meshScale.x );
-	b3V32 invScale = b3DivV( b3_oneV, scale );
+	b3Vec3 inverseScale = { 1.0f / meshScale.x, 1.0f / meshScale.y, 1.0f / meshScale.z };
+	b3V32 invScale = b3LoadV( &inverseScale.x );
 	b3V32 temp1 = b3MulV( invScale, b3LoadV( &aabb.lowerBound.x ) );
 	b3V32 temp2 = b3MulV( invScale, b3LoadV( &aabb.upperBound.x ) );
 	b3V32 invScaledBoundsMin = b3MinV( temp1, temp2 );
@@ -2929,7 +2930,8 @@ b3CastOutput b3RayCastMesh( const b3Mesh* mesh, const b3RayCastInput* input )
 	b3V32 rayDelta = b3LoadV( &input->translation.x );
 
 	b3V32 scale = b3LoadV( &meshScale.x );
-	b3V32 invScale = b3DivV( b3_oneV, scale );
+	b3Vec3 inverseScale = { 1.0f / meshScale.x, 1.0f / meshScale.y, 1.0f / meshScale.z };
+	b3V32 invScale = b3LoadV( &inverseScale.x );
 	bool ccw = meshScale.x * meshScale.y * meshScale.z > 0.0f;
 
 	// Use the inverse scaled ray for traversal of the BVH
@@ -3062,7 +3064,8 @@ b3CastOutput b3ShapeCastMesh( const b3Mesh* mesh, const b3ShapeCastInput* input 
 	b3V32 rayMax = b3MaxV( rayStart, rayEnd );
 
 	b3V32 scale = b3LoadV( &meshScale.x );
-	b3V32 invScale = b3DivV( b3_oneV, scale );
+	b3Vec3 inverseScale = { 1.0f / meshScale.x, 1.0f / meshScale.y, 1.0f / meshScale.z };
+	b3V32 invScale = b3LoadV( &inverseScale.x );
 	b3V32 absInvScale = b3AbsV( invScale );
 	bool ccw = meshScale.x * meshScale.y * meshScale.z > 0.0f;
 
@@ -3231,7 +3234,8 @@ int b3CollideMoverAndMesh( b3PlaneResult* planes, int capacity, const b3Mesh* sh
 	b3Vec3 meshScale = shape->scale;
 	bool ccw = meshScale.x * meshScale.y * meshScale.z > 0.0f;
 	b3V32 scale = b3LoadV( &meshScale.x );
-	b3V32 invScale = b3DivV( b3_oneV, scale );
+	b3Vec3 inverseScale = { 1.0f / meshScale.x, 1.0f / meshScale.y, 1.0f / meshScale.z };
+	b3V32 invScale = b3LoadV( &inverseScale.x );
 	b3V32 temp1 = b3MulV( invScale, boundsMin );
 	b3V32 temp2 = b3MulV( invScale, boundsMax );
 	b3V32 invScaledBoundsMin = b3MinV( temp1, temp2 );
@@ -3348,7 +3352,8 @@ void b3QueryMesh( const b3Mesh* mesh, b3AABB bounds, b3MeshQueryFcn* fcn, void* 
 
 	// Scale may have reflection so min/max may become invalid when unscaled
 	b3V32 scale = b3LoadV( &meshScale.x );
-	b3V32 invScale = b3DivV( b3_oneV, scale );
+	b3Vec3 inverseScale = { 1.0f / meshScale.x, 1.0f / meshScale.y, 1.0f / meshScale.z };
+	b3V32 invScale = b3LoadV( &inverseScale.x );
 	b3V32 temp1 = b3MulV( invScale, b3LoadV( &bounds.lowerBound.x ) );
 	b3V32 temp2 = b3MulV( invScale, b3LoadV( &bounds.upperBound.x ) );
 	b3V32 invScaledBoundsMin = b3MinV( temp1, temp2 );
