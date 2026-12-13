@@ -29,6 +29,7 @@
 #include "box3d/collision.h"
 #include "box3d/types.h"
 
+#include <stddef.h>
 #include <string.h>
 
 // Snapshot image magic 'BNS3' and version
@@ -563,11 +564,9 @@ static void b3SerShapes( b3RecBuffer* buf, b3World* world, const b3SnapshotWrite
 			shape.userData = NULL;
 		}
 		shape.userShape = NULL;
-		// Zero the geometry union so free-slot images have deterministic bytes
-		if ( !isLive )
-		{
-			memset( &shape.capsule, 0, sizeof( shape.capsule ) );
-		}
+		// Zero the geometry union: it holds pointers for hulls and meshes, and live geometry is
+		// written after the struct, so the image's bytes don't depend on addresses
+		memset( &shape.capsule, 0, sizeof( b3Shape ) - offsetof( b3Shape, capsule ) );
 		b3SnapW_Bytes( buf, &shape, sizeof( b3Shape ) );
 
 		if ( !isLive )

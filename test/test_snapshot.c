@@ -245,7 +245,8 @@ static int DestroyedHullComesBack( void )
 	return 0;
 }
 
-// Exported bytes imported into another snapshot load into a new world that continues identically.
+// Exported bytes imported into another snapshot load into a new world that saves the same bytes
+// and continues identically.
 static int ImportIntoNewWorld( void )
 {
 	b3MeshData* mesh = b3CreateGridMesh( 20, 20, 1.0f, 1, true );
@@ -269,6 +270,17 @@ static int ImportIntoNewWorld( void )
 	SnapScene copy = scene;
 	copy.worldId = b3CreateWorld( &worldDef );
 	ENSURE( b3World_LoadSnapshot( copy.worldId, imported ) );
+
+	b3Snapshot* resaved = b3CreateSnapshot();
+	ENSURE( b3World_SaveSnapshot( copy.worldId, resaved ) );
+	int resavedSize;
+	void* resavedBytes = ExportSnapshot( resaved, &resavedSize );
+	ENSURE( resavedBytes != NULL );
+	ENSURE( resavedSize == size );
+	ENSURE( memcmp( resavedBytes, bytes, (size_t)size ) == 0 );
+	free( resavedBytes );
+	b3DestroySnapshot( resaved );
+
 	for ( int i = 0; i < SNAP_BODY_COUNT; ++i )
 	{
 		copy.bodies[i].world0 = (uint16_t)( copy.worldId.index1 - 1 );
