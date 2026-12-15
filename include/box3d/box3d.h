@@ -362,6 +362,14 @@ B3_API int b3World_ExportSnapshot( b3WorldId worldId, void* buffer, int capacity
 /// @return false on corrupt bytes, leaving the snapshot empty
 B3_API bool b3Snapshot_Import( b3Snapshot* snapshot, const void* data, int size );
 
+/// Restore the world from exported bytes, in place, as b3Snapshot_Import then b3World_LoadSnapshot
+/// do, reading the image straight from data. Only the geometry is copied, into the snapshot, and the
+/// world's shapes point at it, so keep the snapshot alive while the world uses them; data is not
+/// needed once this returns. Not during a step.
+/// @return false on corrupt or incompatible bytes, or if the world id is invalid or the world is
+/// stepping
+B3_API bool b3World_ImportSnapshot( b3WorldId worldId, b3Snapshot* geometry, const void* data, int size );
+
 /** @} */
 
 /**

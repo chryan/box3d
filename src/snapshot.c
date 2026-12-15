@@ -161,14 +161,9 @@ bool b3World_SaveSnapshot( b3WorldId worldId, b3Snapshot* snapshot )
 	return true;
 }
 
-bool b3World_LoadSnapshot( b3WorldId worldId, const b3Snapshot* snapshot )
+static bool b3LoadImage( b3WorldId worldId, b3World* world, const b3Snapshot* snapshot, const uint8_t* image,
+						 int imageSize )
 {
-	b3World* world = b3GetUnlockedWorldFromId( worldId );
-	if ( world == NULL || snapshot->image.size == 0 )
-	{
-		return false;
-	}
-
 	b3RecReader reader;
 	memset( &reader, 0, sizeof( reader ) );
 	reader.ok = true;
@@ -189,13 +184,23 @@ bool b3World_LoadSnapshot( b3WorldId worldId, const b3Snapshot* snapshot )
 	reader.slots = slots;
 	reader.slotCount = snapshot->geometryCount;
 
-	bool ok = b3DeserializeIntoShell( snapshot->image.data, snapshot->image.size, world, &reader );
+	bool ok = b3DeserializeIntoShell( image, imageSize, world, &reader );
 
 	if ( slots != NULL )
 	{
 		b3Free( slots, (size_t)snapshot->geometryCount * sizeof( b3RegistrySlot ) );
 	}
 	return ok;
+}
+
+bool b3World_LoadSnapshot( b3WorldId worldId, const b3Snapshot* snapshot )
+{
+	b3World* world = b3GetUnlockedWorldFromId( worldId );
+	if ( world == NULL || snapshot->image.size == 0 )
+	{
+		return false;
+	}
+	return b3LoadImage( worldId, world, snapshot, snapshot->image.data, snapshot->image.size );
 }
 
 int b3Snapshot_GetByteCount( const b3Snapshot* snapshot )
@@ -352,7 +357,8 @@ static bool b3GeometryMatchesSize( b3GeometryKind kind, const void* data, int by
 	return false;
 }
 
-bool b3Snapshot_Import( b3Snapshot* snapshot, const void* data, int size )
+// Copies the exported geometry into the snapshot and finds the image, which stays in data.
+static bool b3ImportGeometry( b3Snapshot* snapshot, const void* data, int size, int* imageOffset )
 {
 	b3ReleaseGeometry( snapshot );
 	snapshot->image.size = 0;
@@ -397,6 +403,28 @@ bool b3Snapshot_Import( b3Snapshot* snapshot, const void* data, int size )
 		return false;
 	}
 
-	b3RecBufAppend( &snapshot->image, in + cursor, (int)imageSize );
+	*imageOffset = cursor;
 	return true;
+}
+
+bool b3Snapshot_Import( b3Snapshot* snapshot, const void* data, int size )
+{
+	int imageOffset;
+	if ( b3ImportGeometry( snapshot, data, size, &imageOffset ) == false )
+	{
+		return false;
+	}
+	b3RecBufAppend( &snapshot->image, (const uint8_t*)data + imageOffset, size - imageOffset );
+	return true;
+}
+
+bool b3World_ImportSnapshot( b3WorldId worldId, b3Snapshot* geometry, const void* data, int size )
+{
+	b3World* world = b3GetUnlockedWorldFromId( worldId );
+	int imageOffset;
+	if ( world == NULL || b3ImportGeometry( geometry, data, size, &imageOffset ) == false || imageOffset == size )
+	{
+		return false;
+	}
+	return b3LoadImage( worldId, world, geometry, (const uint8_t*)data + imageOffset, size - imageOffset );
 }

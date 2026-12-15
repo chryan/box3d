@@ -370,6 +370,49 @@ static int WorldExportMatchesSnapshotExport( void )
 	return 0;
 }
 
+static int WorldImportMatchesSnapshotLoad( void )
+{
+	b3MeshData* mesh = b3CreateGridMesh( 20, 20, 1.0f, 1, true );
+	SnapScene scene = CreateSnapScene( mesh );
+	StepSnapScene( scene.worldId, 30 );
+
+	int size = b3World_ExportSnapshot( scene.worldId, NULL, 0 );
+	uint8_t* bytes = malloc( (size_t)size );
+	ENSURE( b3World_ExportSnapshot( scene.worldId, bytes, size ) == size );
+
+	b3Snapshot* loadedSnapshot = b3CreateSnapshot();
+	ENSURE( b3Snapshot_Import( loadedSnapshot, bytes, size ) );
+	SnapScene loaded = CreateSnapScene( mesh );
+	ENSURE( b3World_LoadSnapshot( loaded.worldId, loadedSnapshot ) );
+
+	b3Snapshot* geometry = b3CreateSnapshot();
+	SnapScene imported = CreateSnapScene( mesh );
+	ENSURE( b3World_ImportSnapshot( imported.worldId, geometry, bytes, size - 1 ) == false );
+	ENSURE( b3World_ImportSnapshot( imported.worldId, geometry, bytes, size ) );
+	memset( bytes, 0xAB, (size_t)size );
+	free( bytes );
+
+	StepSnapScene( loaded.worldId, 30 );
+	StepSnapScene( imported.worldId, 30 );
+	int loadedSize = b3World_ExportSnapshot( loaded.worldId, NULL, 0 );
+	ENSURE( b3World_ExportSnapshot( imported.worldId, NULL, 0 ) == loadedSize );
+	uint8_t* loadedBytes = malloc( (size_t)loadedSize );
+	uint8_t* importedBytes = malloc( (size_t)loadedSize );
+	ENSURE( b3World_ExportSnapshot( loaded.worldId, loadedBytes, loadedSize ) == loadedSize );
+	ENSURE( b3World_ExportSnapshot( imported.worldId, importedBytes, loadedSize ) == loadedSize );
+	ENSURE( memcmp( loadedBytes, importedBytes, (size_t)loadedSize ) == 0 );
+
+	free( loadedBytes );
+	free( importedBytes );
+	b3DestroyWorld( scene.worldId );
+	b3DestroyWorld( loaded.worldId );
+	b3DestroyWorld( imported.worldId );
+	b3DestroySnapshot( loadedSnapshot );
+	b3DestroySnapshot( geometry );
+	b3DestroyMesh( mesh );
+	return 0;
+}
+
 int SnapshotTest( void )
 {
 	RUN_SUBTEST( LoadedRunMatches );
@@ -378,5 +421,6 @@ int SnapshotTest( void )
 	RUN_SUBTEST( ImportIntoNewWorld );
 	RUN_SUBTEST( RefusesBadBytes );
 	RUN_SUBTEST( WorldExportMatchesSnapshotExport );
+	RUN_SUBTEST( WorldImportMatchesSnapshotLoad );
 	return 0;
 }
