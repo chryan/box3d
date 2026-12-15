@@ -109,6 +109,7 @@ endif()
 # Top level only, so they stay hidden from FetchContent consumers.
 if(PROJECT_IS_TOP_LEVEL)
 	option(BOX3D_PROFILE "Enable profiling with Tracy" OFF)
+	option(BOX3D_PROFILE_HOOKS "Send profiler zones to the hooks b3SetProfileHooks sets" OFF)
 	option(BOX3D_VALIDATE "Enable heavy validation" ON)
 endif()
 

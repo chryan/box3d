@@ -151,6 +151,10 @@ if (BOX3D_COMPILE_WARNING_AS_ERROR)
 	set_target_properties(box3d PROPERTIES COMPILE_WARNING_AS_ERROR ON)
 endif()
 
+if (BOX3D_PROFILE_HOOKS)
+	target_compile_definitions(box3d PUBLIC BOX3D_PROFILE_HOOKS)
+endif()
+
 if (BOX3D_PROFILE)
 	target_compile_definitions(box3d PRIVATE BOX3D_PROFILE)
 	set(TRACY_ENABLE ON CACHE BOOL "Enable profiling" FORCE)

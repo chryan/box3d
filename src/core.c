@@ -87,6 +87,15 @@ static void b3DefaultLogFcn( const char* message )
 
 b3LogFcn* b3LogHandler = b3DefaultLogFcn;
 
+b3ProfileBeginFcn* b3_profileBeginFcn = NULL;
+b3ProfileEndFcn* b3_profileEndFcn = NULL;
+
+void b3SetProfileHooks( b3ProfileBeginFcn* beginFcn, b3ProfileEndFcn* endFcn )
+{
+	b3_profileBeginFcn = beginFcn;
+	b3_profileEndFcn = endFcn;
+}
+
 void b3SetLogFcn( b3LogFcn* logFcn )
 {
 	B3_ASSERT( logFcn != NULL );

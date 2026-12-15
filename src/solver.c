@@ -1076,6 +1076,25 @@ static inline int GetWorkerStartIndex( int workerIndex, int blockCount, int work
 
 // Execute a stage, which is an array of solver blocks, each controlled with an atomic sync index.
 // Each worker starts at its home index and sweeps the ring, CAS-claiming any unclaimed blocks.
+#if B3_PROFILE_ZONES
+// One zone per stage type, in b3SolverStageType order.
+static const b3ProfileZone b3_stageZones[] = {
+	{ "Prepare Joints", "b3ExecuteStage", __FILE__, __LINE__, b3_colorOldLace },
+	{ "Prepare Wide Contacts", "b3ExecuteStage", __FILE__, __LINE__, b3_colorYellow },
+	{ "Prepare Contacts", "b3ExecuteStage", __FILE__, __LINE__, b3_colorYellow },
+	{ "Integrate Velocities", "b3ExecuteStage", __FILE__, __LINE__, b3_colorMediumSeaGreen },
+	{ "Warm Start", "b3ExecuteStage", __FILE__, __LINE__, b3_colorOrange },
+	{ "Solve", "b3ExecuteStage", __FILE__, __LINE__, b3_colorIndigo },
+	{ "Integrate Positions", "b3ExecuteStage", __FILE__, __LINE__, b3_colorSeaGreen },
+	{ "Relax", "b3ExecuteStage", __FILE__, __LINE__, b3_colorSlateBlue },
+	{ "Restitution", "b3ExecuteStage", __FILE__, __LINE__, b3_colorViolet },
+	{ "Store Wide Impulses", "b3ExecuteStage", __FILE__, __LINE__, b3_colorDarkKhaki },
+	{ "Store Impulses", "b3ExecuteStage", __FILE__, __LINE__, b3_colorDarkKhaki },
+};
+_Static_assert( sizeof( b3_stageZones ) / sizeof( b3_stageZones[0] ) == b3_stageStoreImpulses + 1,
+				"a solver stage type has no profiler zone" );
+#endif
+
 static void b3ExecuteStage( b3SolverStage* stage, b3StepContext* context, int previousSyncIndex, int syncIndex, int workerIndex )
 {
 	int completedCount = 0;
@@ -1092,6 +1111,8 @@ static void b3ExecuteStage( b3SolverStage* stage, b3StepContext* context, int pr
 
 		startIndex = 0;
 	}
+
+	b3ProfileZoneAt( stage_zone, b3_stageZones + stage->type );
 
 	B3_ASSERT( 0 <= startIndex && startIndex < blockCount );
 
@@ -1116,6 +1137,7 @@ static void b3ExecuteStage( b3SolverStage* stage, b3StepContext* context, int pr
 	}
 
 	(void)b3AtomicFetchAddInt( &stage->completionCount, completedCount );
+	b3TracyCZoneEnd( stage_zone );
 }
 
 // Execute a stage on the orchestrator, whichever solver task claimed that role.
@@ -1131,7 +1153,9 @@ static void b3ExecuteMainStage( b3SolverStage* stage, b3StepContext* context, ui
 
 	if ( blockCount == 1 )
 	{
+		b3ProfileZoneAt( stage_zone, b3_stageZones + stage->type );
 		b3ExecuteBlock( stage, context, stage->blocks[0].block, workerIndex );
+		b3TracyCZoneEnd( stage_zone );
 	}
 	else
 	{

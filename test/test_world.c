@@ -2060,6 +2060,72 @@ static int TestOverlapStaticDuringStep( void )
 	return 0;
 }
 
+typedef struct ProfileCounts
+{
+	int begins;
+	int ends;
+	int solveStages;
+	int namedZones;
+} ProfileCounts;
+
+static ProfileCounts s_profileCounts;
+
+static void CountZoneBegin( const b3ProfileZone* zone, b3ProfileContext* context )
+{
+	s_profileCounts.begins += 1;
+	s_profileCounts.namedZones += zone->name != NULL && zone->file != NULL && zone->function != NULL ? 1 : 0;
+	s_profileCounts.solveStages += zone->name != NULL && strcmp( zone->name, "Solve" ) == 0 ? 1 : 0;
+	context->data[0] = 0x5A0E;
+	context->data[1] = (uint64_t)s_profileCounts.begins;
+}
+
+static void CountZoneEnd( const b3ProfileContext* context )
+{
+	s_profileCounts.ends += context->data[0] == 0x5A0E && context->data[1] > 0 ? 1 : 0;
+}
+
+static int TestProfileHooks( void )
+{
+	memset( &s_profileCounts, 0, sizeof( s_profileCounts ) );
+	b3SetProfileHooks( CountZoneBegin, CountZoneEnd );
+
+	b3WorldDef worldDef = b3DefaultWorldDef();
+	b3WorldId worldId = b3CreateWorld( &worldDef );
+	b3BodyDef groundDef = b3DefaultBodyDef();
+	b3BodyId groundId = b3CreateBody( worldId, &groundDef );
+	b3ShapeDef shapeDef = b3DefaultShapeDef();
+	b3BoxHull ground = b3MakeBoxHull( 20.0f, 1.0f, 20.0f );
+	b3CreateHullShape( groundId, &shapeDef, &ground.base );
+
+	b3BoxHull box = b3MakeBoxHull( 0.5f, 0.5f, 0.5f );
+	for ( int i = 0; i < 10; ++i )
+	{
+		b3BodyDef bodyDef = b3DefaultBodyDef();
+		bodyDef.type = b3_dynamicBody;
+		bodyDef.position = (b3Pos){ 0.0f, 1.5f + 1.0f * (float)i, 0.0f };
+		b3BodyId bodyId = b3CreateBody( worldId, &bodyDef );
+		b3CreateHullShape( bodyId, &shapeDef, &box.base );
+	}
+
+	for ( int i = 0; i < 30; ++i )
+	{
+		b3World_Step( worldId, 1.0f / 60.0f, 4 );
+	}
+
+	b3DestroyWorld( worldId );
+	b3SetProfileHooks( NULL, NULL );
+
+	ENSURE( s_profileCounts.begins == s_profileCounts.ends );
+#if defined( BOX3D_PROFILE_HOOKS )
+	ENSURE( s_profileCounts.begins > 0 );
+	ENSURE( s_profileCounts.namedZones > 0 );
+	ENSURE( s_profileCounts.solveStages > 0 );
+#else
+	ENSURE( s_profileCounts.begins == 0 );
+#endif
+	return 0;
+}
+
 int WorldTest( void )
 {
 	RUN_SUBTEST( HelloWorld );
@@ -2090,6 +2156,7 @@ int WorldTest( void )
 	RUN_SUBTEST( TestCompoundShapeCount );
 	RUN_SUBTEST( BodySimLocatorTest );
 	RUN_SUBTEST( TestOverlapStaticDuringStep );
+	RUN_SUBTEST( TestProfileHooks );
 
 	return 0;
 }

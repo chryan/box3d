@@ -100,19 +100,56 @@
 	#define B3_COMPILER_MSVC
 #endif
 
+extern b3ProfileBeginFcn* b3_profileBeginFcn;
+extern b3ProfileEndFcn* b3_profileEndFcn;
+
+static inline b3ProfileContext b3ProfileBegin( const b3ProfileZone* zone )
+{
+	b3ProfileContext context = { { 0, 0 } };
+	if ( b3_profileBeginFcn != NULL )
+	{
+		b3_profileBeginFcn( zone, &context );
+	}
+	return context;
+}
+
+static inline void b3ProfileEnd( const b3ProfileContext* context )
+{
+	if ( b3_profileEndFcn != NULL )
+	{
+		b3_profileEndFcn( context );
+	}
+}
+
 /// Tracy profiler instrumentation
 /// https://github.com/wolfpld/tracy
-#ifdef BOX3D_PROFILE
+/// BOX3D_PROFILE calls Tracy directly; BOX3D_PROFILE_HOOKS calls the hooks b3SetProfileHooks sets.
+/// b3ProfileZoneAt opens a zone from a b3ProfileZone chosen at run time.
+#if defined( BOX3D_PROFILE )
 	#include <tracy/TracyC.h>
 	#define b3TracyCZoneC( ctx, color, active ) TracyCZoneC( ctx, color, active )
 	#define b3TracyCZoneNC( ctx, name, color, active ) TracyCZoneNC( ctx, name, color, active )
 	#define b3TracyCZoneEnd( ctx ) TracyCZoneEnd( ctx )
 	#define b3TracyCFrame TracyCFrameMark
+	#define b3ProfileZoneAt( ctx, zone )                                                                                     \
+		TracyCZoneCtx ctx = ___tracy_emit_zone_begin( (const struct ___tracy_source_location_data*)( zone ), 1 )
+	#define B3_PROFILE_ZONES 1
+#elif defined( BOX3D_PROFILE_HOOKS )
+	#define b3TracyCZoneC( ctx, color, active ) b3TracyCZoneNC( ctx, NULL, color, active )
+	#define b3TracyCZoneNC( ctx, name, color, active )                                                                       \
+		static const b3ProfileZone ctx##_zone = { name, __func__, __FILE__, (uint32_t)__LINE__, (uint32_t)( color ) };     \
+		b3ProfileContext ctx = b3ProfileBegin( &ctx##_zone )
+	#define b3TracyCZoneEnd( ctx ) b3ProfileEnd( &ctx )
+	#define b3TracyCFrame
+	#define b3ProfileZoneAt( ctx, zone ) b3ProfileContext ctx = b3ProfileBegin( zone )
+	#define B3_PROFILE_ZONES 1
 #else
 	#define b3TracyCZoneC( ctx, color, active )
 	#define b3TracyCZoneNC( ctx, name, color, active )
 	#define b3TracyCZoneEnd( ctx )
 	#define b3TracyCFrame
+	#define b3ProfileZoneAt( ctx, zone )
+	#define B3_PROFILE_ZONES 0
 #endif
 
 // clang-format on

@@ -118,6 +118,34 @@ B3_API int64_t b3GetByteCount( void );
 ///	@param assertFcn a non-null assert callback
 B3_API void b3SetAssertFcn( b3AssertFcn* assertFcn );
 
+/// A profiler zone's fixed description, laid out like Tracy's source location so a hook can pass
+/// it straight to Tracy. Each zone has one, with static lifetime.
+typedef struct b3ProfileZone
+{
+	const char* name;
+	const char* function;
+	const char* file;
+	uint32_t line;
+	uint32_t color;
+} b3ProfileZone;
+
+/// What a profiler hook keeps for an open zone, as Tracy's zone context does.
+typedef struct b3ProfileContext
+{
+	uint64_t data[2];
+} b3ProfileContext;
+
+/// Prototype for a profiler hook opening a zone on the calling thread. It fills the context passed
+/// to the end hook when the zone closes.
+typedef void b3ProfileBeginFcn( const b3ProfileZone* zone, b3ProfileContext* context );
+
+/// Prototype for a profiler hook closing the zone the begin hook opened.
+typedef void b3ProfileEndFcn( const b3ProfileContext* context );
+
+/// Send Box3D's profiler zones to these hooks. Only a build with BOX3D_PROFILE_HOOKS defined has
+/// zones to send. Set them during application startup, or NULL to stop.
+B3_API void b3SetProfileHooks( b3ProfileBeginFcn* beginFcn, b3ProfileEndFcn* endFcn );
+
 /// see https://github.com/scottt/debugbreak
 #if defined( _MSC_VER )
 /// Break to the debugger
