@@ -347,6 +347,15 @@ B3_API int b3Snapshot_GetByteCount( const b3Snapshot* snapshot );
 /// @return the size of the exported bytes; nothing is written if it exceeds capacity
 B3_API int b3Snapshot_Export( const b3Snapshot* snapshot, void* buffer, int capacity );
 
+/// Write the world's simulation state straight into buffer as the bytes b3World_SaveSnapshot then
+/// b3Snapshot_Export give, with copies of the geometry, without a snapshot or a copy in between.
+/// Measures the world first, so call it once with NULL to learn the size. Not during a step.
+/// @param buffer destination, or NULL to only measure
+/// @param capacity bytes available at buffer
+/// @return the size of the exported bytes, nothing written if it exceeds capacity; 0 if the world
+/// id is invalid or the world is stepping
+B3_API int b3World_ExportSnapshot( b3WorldId worldId, void* buffer, int capacity );
+
 /// Replace the snapshot's contents with exported bytes. The snapshot owns copies of the geometry,
 /// and a world loaded from it points at its meshes, height fields and compounds, so keep the
 /// snapshot alive while that world uses them.

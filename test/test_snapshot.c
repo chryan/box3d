@@ -333,6 +333,43 @@ static int RefusesBadBytes( void )
 	return 0;
 }
 
+// Exporting straight from the world gives the bytes of saving a snapshot and exporting it, and
+// writes nothing into a buffer too small for them.
+static int WorldExportMatchesSnapshotExport( void )
+{
+	b3MeshData* mesh = b3CreateGridMesh( 20, 20, 1.0f, 1, true );
+	SnapScene scene = CreateSnapScene( mesh );
+	StepSnapScene( scene.worldId, 30 );
+
+	b3Snapshot* snapshot = b3CreateSnapshot();
+	ENSURE( b3World_SaveSnapshot( scene.worldId, snapshot ) );
+	int expectedSize;
+	uint8_t* expected = ExportSnapshot( snapshot, &expectedSize );
+	ENSURE( expected != NULL );
+
+	int size = b3World_ExportSnapshot( scene.worldId, NULL, 0 );
+	ENSURE( size == expectedSize );
+	uint8_t* bytes = malloc( (size_t)size + 1 );
+	memset( bytes, 0xAB, (size_t)size + 1 );
+	ENSURE( b3World_ExportSnapshot( scene.worldId, bytes, size - 1 ) == size );
+	ENSURE( bytes[0] == 0xAB && bytes[size - 1] == 0xAB );
+	ENSURE( b3World_ExportSnapshot( scene.worldId, bytes, size ) == size );
+	ENSURE( memcmp( bytes, expected, (size_t)size ) == 0 );
+	ENSURE( bytes[size] == 0xAB );
+
+	b3Snapshot* imported = b3CreateSnapshot();
+	ENSURE( b3Snapshot_Import( imported, bytes, size ) );
+	ENSURE( b3World_LoadSnapshot( scene.worldId, imported ) );
+
+	free( bytes );
+	free( expected );
+	b3DestroySnapshot( snapshot );
+	b3DestroyWorld( scene.worldId );
+	b3DestroySnapshot( imported );
+	b3DestroyMesh( mesh );
+	return 0;
+}
+
 int SnapshotTest( void )
 {
 	RUN_SUBTEST( LoadedRunMatches );
@@ -340,5 +377,6 @@ int SnapshotTest( void )
 	RUN_SUBTEST( DestroyedHullComesBack );
 	RUN_SUBTEST( ImportIntoNewWorld );
 	RUN_SUBTEST( RefusesBadBytes );
+	RUN_SUBTEST( WorldExportMatchesSnapshotExport );
 	return 0;
 }

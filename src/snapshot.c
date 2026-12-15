@@ -214,21 +214,19 @@ static void b3WriteU32( uint8_t* buffer, int* cursor, uint32_t value )
 	*cursor += (int)sizeof( value );
 }
 
-int b3Snapshot_Export( const b3Snapshot* snapshot, void* buffer, int capacity )
+// Bytes before the image: magic, version, geometry count, each geometry, then the image size.
+static int b3ExportPrefixSize( const b3Snapshot* snapshot )
 {
 	int size = 3 * (int)sizeof( uint32_t );
 	for ( int i = 0; i < snapshot->geometryCount; ++i )
 	{
 		size += 2 * (int)sizeof( uint32_t ) + b3PadTo8( snapshot->geometry[i].byteCount );
 	}
-	size += (int)sizeof( uint32_t ) + snapshot->image.size;
+	return size + (int)sizeof( uint32_t );
+}
 
-	if ( buffer == NULL || capacity < size )
-	{
-		return size;
-	}
-
-	uint8_t* out = buffer;
+static int b3WriteExportPrefix( const b3Snapshot* snapshot, uint8_t* out, int imageSize )
+{
 	int cursor = 0;
 	b3WriteU32( out, &cursor, B3_SNAPSHOT_EXPORT_MAGIC );
 	b3WriteU32( out, &cursor, B3_SNAPSHOT_EXPORT_VERSION );
@@ -243,13 +241,84 @@ int b3Snapshot_Export( const b3Snapshot* snapshot, void* buffer, int capacity )
 		memset( out + cursor + geometry->byteCount, 0, (size_t)( padded - geometry->byteCount ) );
 		cursor += padded;
 	}
-	b3WriteU32( out, &cursor, (uint32_t)snapshot->image.size );
+	b3WriteU32( out, &cursor, (uint32_t)imageSize );
+	return cursor;
+}
+
+int b3Snapshot_Export( const b3Snapshot* snapshot, void* buffer, int capacity )
+{
+	int size = b3ExportPrefixSize( snapshot ) + snapshot->image.size;
+	if ( buffer == NULL || capacity < size )
+	{
+		return size;
+	}
+
+	uint8_t* out = buffer;
+	int cursor = b3WriteExportPrefix( snapshot, out, snapshot->image.size );
 	if ( snapshot->image.size > 0 )
 	{
 		memcpy( out + cursor, snapshot->image.data, (size_t)snapshot->image.size );
 	}
 	cursor += snapshot->image.size;
 	B3_ASSERT( cursor == size );
+	return size;
+}
+
+// Lists geometry by address like b3InternByAddress, without hull references: the geometry is
+// copied out before b3World_ExportSnapshot returns.
+static uint32_t b3InternForExport( void* context, b3GeometryKind kind, const void* data, int byteCount )
+{
+	b3Snapshot* list = context;
+	uint64_t key = (uint64_t)(uintptr_t)data;
+
+	b3GeometryIndexMap_itr itr = b3GeometryIndexMap_get( &list->indices, key );
+	if ( b3GeometryIndexMap_is_end( itr ) == false )
+	{
+		return itr.data->val;
+	}
+
+	uint32_t index = (uint32_t)b3AddSnapshotGeometry( list, kind, data, byteCount, false );
+	b3GeometryIndexMap_insert( &list->indices, key, index );
+	return index;
+}
+
+int b3World_ExportSnapshot( b3WorldId worldId, void* buffer, int capacity )
+{
+	b3World* world = b3GetUnlockedWorldFromId( worldId );
+	if ( world == NULL )
+	{
+		return 0;
+	}
+
+	// The geometry precedes the image, so a counting pass lists it and sizes the image first. The
+	// writing pass interns into the same list, so it writes the same ids.
+	b3Snapshot list = { 0 };
+	b3GeometryIndexMap_init( &list.indices );
+	b3SnapshotWriter writer = { b3InternForExport, &list, true };
+	b3RecBuffer counter = { 0 };
+	counter.countOnly = true;
+	b3SerializeWorldWith( world, &counter, &writer );
+
+	int prefixSize = b3ExportPrefixSize( &list );
+	int size = prefixSize + counter.size;
+	if ( buffer != NULL && capacity >= size )
+	{
+		uint8_t* out = buffer;
+		int cursor = b3WriteExportPrefix( &list, out, counter.size );
+		B3_ASSERT( cursor == prefixSize );
+		b3RecBuffer image = { 0 };
+		image.data = out + cursor;
+		image.capacity = counter.size;
+		image.fixed = true;
+		b3SerializeWorldWith( world, &image, &writer );
+		B3_ASSERT( image.size == counter.size );
+	}
+
+	b3GeometryIndexMap_cleanup( &list.indices );
+	if ( list.geometry != NULL )
+	{
+		b3Free( list.geometry, (size_t)list.geometryCapacity * sizeof( b3SnapshotGeometry ) );
+	}
 	return size;
 }
 
